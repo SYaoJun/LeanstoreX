@@ -34,13 +34,18 @@ std::string MakeValue(size_t value_size, uint64_t value) {
   return padded;
 }
 
-void InsertBinaryRow(lean_table* table, const std::string& key, const std::string& value) {
+lean_status TryInsertBinaryRow(lean_table* table, const std::string& key,
+                               const std::string& value) {
   lean_datum cols[2];
   bool nulls[2] = {false, false};
   cols[0].str = lean_str_view{.data = key.data(), .size = key.size()};
   cols[1].str = lean_str_view{.data = value.data(), .size = value.size()};
   lean_row row{.columns = cols, .nulls = nulls, .num_columns = 2};
-  ASSERT_EQ(table->insert(table, &row), lean_status::LEAN_STATUS_OK);
+  return table->insert(table, &row);
+}
+
+void InsertBinaryRow(lean_table* table, const std::string& key, const std::string& value) {
+  ASSERT_EQ(TryInsertBinaryRow(table, key, value), lean_status::LEAN_STATUS_OK);
 }
 
 bool LookupBinaryRow(lean_table* table, const std::string& key, std::string& out_value) {
@@ -59,6 +64,15 @@ bool LookupBinaryRow(lean_table* table, const std::string& key, std::string& out
   }
   out_value.assign(out_cols[1].str.data, out_cols[1].str.size);
   return true;
+}
+
+lean_status RemoveBinaryRow(lean_table* table, const std::string& key) {
+  lean_datum key_cols[2];
+  bool key_nulls[2] = {false, true};
+  key_cols[0].str = lean_str_view{.data = key.data(), .size = key.size()};
+  key_cols[1].str = lean_str_view{.data = nullptr, .size = 0};
+  lean_row key_row{.columns = key_cols, .nulls = key_nulls, .num_columns = 2};
+  return table->remove(table, &key_row);
 }
 
 } // namespace
@@ -288,6 +302,69 @@ TEST_F(ColumnStoreApiTest, BuildTxnKvColumnStore) {
   std::string out_value;
   ASSERT_TRUE(LookupBinaryRow(table, MakeKey(key_size, row_count / 2), out_value));
   EXPECT_EQ(out_value, MakeValue(value_size, row_count / 2));
+
+  table->close(table);
+  ASSERT_EQ(session->drop_table(session, table_name), lean_status::LEAN_STATUS_OK);
+  session->close(session);
+}
+
+TEST_F(ColumnStoreApiTest, RemoveFromColumnStoreDoesNotDeleteBlockRef) {
+  const char* table_name = "column_store_remove_guard";
+  lean_table_column_def columns[2] = {
+      {.name = {.data = "k", .size = 1},
+       .type = LEAN_COLUMN_TYPE_BINARY,
+       .nullable = false,
+       .fixed_length = 0},
+      {.name = {.data = "v", .size = 1},
+       .type = LEAN_COLUMN_TYPE_BINARY,
+       .nullable = false,
+       .fixed_length = 0},
+  };
+  uint32_t pk_columns[1] = {0};
+  lean_table_def table_def = {.name = {.data = table_name, .size = strlen(table_name)},
+                              .columns = columns,
+                              .num_columns = 2,
+                              .pk_cols = pk_columns,
+                              .pk_cols_count = 1,
+                              .primary_index_type = lean_btree_type::LEAN_BTREE_TYPE_ATOMIC,
+                              .primary_index_config = {
+                                  .enable_wal_ = false,
+                                  .use_bulk_insert_ = false,
+                              }};
+
+  auto* session = store_->connect(store_);
+  ASSERT_NE(session, nullptr);
+  ASSERT_EQ(session->create_table(session, &table_def), lean_status::LEAN_STATUS_OK);
+  auto* table = session->get_table(session, table_name);
+  ASSERT_NE(table, nullptr);
+
+  const size_t key_size = 64;
+  const size_t value_size = 256;
+  const size_t row_count = 32;
+  for (size_t i = 0; i < row_count; ++i) {
+    InsertBinaryRow(table, MakeKey(key_size, i), MakeValue(value_size, i));
+  }
+
+  lean_column_store_options options{
+      .max_rows_per_block = 4, .max_block_bytes = 0, .target_height = 0};
+  lean_column_store_stats stats{};
+  ASSERT_EQ(table->build_column_store(table, &options, &stats), lean_status::LEAN_STATUS_OK);
+  EXPECT_EQ(stats.row_count, row_count);
+  EXPECT_EQ(stats.block_count, row_count / options.max_rows_per_block);
+
+  // Removing the max key of a column block must not remove its index entry.
+  EXPECT_EQ(RemoveBinaryRow(table, MakeKey(key_size, 3)), lean_status::LEAN_ERR_UNSUPPORTED);
+  EXPECT_EQ(RemoveBinaryRow(table, MakeKey(key_size, 1)), lean_status::LEAN_ERR_UNSUPPORTED);
+  // Inserting into a column leaf must not corrupt its block references either.
+  EXPECT_EQ(TryInsertBinaryRow(table, MakeKey(key_size, row_count + 1),
+                               MakeValue(value_size, row_count + 1)),
+            lean_status::LEAN_ERR_UNSUPPORTED);
+
+  std::string out_value;
+  for (size_t i = 0; i < row_count; ++i) {
+    ASSERT_TRUE(LookupBinaryRow(table, MakeKey(key_size, i), out_value)) << "row=" << i;
+    EXPECT_EQ(out_value, MakeValue(value_size, i)) << "row=" << i;
+  }
 
   table->close(table);
   ASSERT_EQ(session->drop_table(session, table_name), lean_status::LEAN_STATUS_OK);

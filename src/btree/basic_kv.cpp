@@ -23,6 +23,15 @@
 
 namespace leanstore {
 
+namespace {
+
+OpCode ColumnStoreReadOnly(const char* operation, Slice key) {
+  Log::Error("{} failed, column store tree is read-only, key={}", operation, key.ToString());
+  return OpCode::kOther;
+}
+
+} // namespace
+
 Result<BasicKV*> BasicKV::Create(leanstore::LeanStore* store, const std::string& tree_name,
                                  lean_btree_config config) {
   auto [tree_ptr, tree_id] = store->tree_registry_->CreateTree(tree_name, [&]() {
@@ -179,6 +188,9 @@ OpCode BasicKV::ScanDesc(Slice scan_key, ScanCallback callback) {
 OpCode BasicKV::Insert(Slice key, Slice val) {
   JUMPMU_TRY() {
     auto x_iter = NewBTreeIterMut();
+    if (x_iter->SeekToInsert(key); column_store::IsColumnLeaf(*x_iter->guarded_leaf_.bf_)) {
+      JUMPMU_RETURN ColumnStoreReadOnly("Insert", key);
+    }
     auto ret = x_iter->InsertKV(key, val);
 
     if (ret == OpCode::kDuplicated) {
@@ -277,7 +289,11 @@ OpCode BasicKV::PrefixLookupForPrev(Slice key, PrefixLookupCallback callback) {
 OpCode BasicKV::UpdatePartial(Slice key, MutValCallback update_call_back, UpdateDesc& update_desc) {
   JUMPMU_TRY() {
     auto x_iter = NewBTreeIterMut();
-    if (x_iter->SeekToEqual(key); !x_iter->Valid()) {
+    x_iter->SeekToEqual(key);
+    if (column_store::IsColumnLeaf(*x_iter->guarded_leaf_.bf_)) {
+      JUMPMU_RETURN ColumnStoreReadOnly("UpdatePartial", key);
+    }
+    if (!x_iter->Valid()) {
       JUMPMU_RETURN OpCode::kNotFound;
     }
     auto current_val = x_iter->MutableVal();
@@ -318,7 +334,11 @@ OpCode BasicKV::UpdatePartial(Slice key, MutValCallback update_call_back, Update
 OpCode BasicKV::Remove(Slice key) {
   JUMPMU_TRY() {
     auto x_iter = NewBTreeIterMut();
-    if (x_iter->SeekToEqual(key); !x_iter->Valid()) {
+    x_iter->SeekToEqual(key);
+    if (column_store::IsColumnLeaf(*x_iter->guarded_leaf_.bf_)) {
+      JUMPMU_RETURN ColumnStoreReadOnly("Remove", key);
+    }
+    if (!x_iter->Valid()) {
       JUMPMU_RETURN OpCode::kNotFound;
     }
 
@@ -363,25 +383,31 @@ OpCode BasicKV::RangeRemove(Slice start_key, Slice end_key, bool page_wise) {
       if (!x_iter->Valid()) {
         JUMPMU_RETURN OpCode::kNotFound;
       }
-      while (true) {
+      while (x_iter->Valid()) {
+        if (column_store::IsColumnLeaf(*x_iter->guarded_leaf_.bf_)) {
+          JUMPMU_RETURN ColumnStoreReadOnly("RangeRemove", start_key);
+        }
         x_iter->AssembleKey();
         auto current_key = x_iter->Key();
-        if (current_key >= start_key && current_key <= end_key) {
-          auto ret = x_iter->RemoveCurrent();
-          ENSURE(ret == OpCode::kOK);
-          if (x_iter->slot_id_ == x_iter->guarded_leaf_->num_slots_) {
-            x_iter->Next();
-            ret = x_iter->Valid() ? OpCode::kOK : OpCode::kNotFound;
-          }
-        } else {
+        if (current_key > end_key) {
           break;
+        }
+        auto ret = x_iter->RemoveCurrent();
+        ENSURE(ret == OpCode::kOK);
+        if (x_iter->slot_id_ == x_iter->guarded_leaf_->num_slots_) {
+          x_iter->Next();
         }
       }
       JUMPMU_RETURN OpCode::kOK;
     }
 
     bool did_purge_full_page = false;
+    bool column_leaf_found = false;
     x_iter->SetEnterLeafCallback([&](GuardedBufferFrame<BTreeNode>& guarded_leaf) {
+      if (column_store::IsColumnLeaf(*guarded_leaf.bf_)) {
+        column_leaf_found = true;
+        return;
+      }
       if (guarded_leaf->num_slots_ == 0) {
         return;
       }
@@ -407,6 +433,9 @@ OpCode BasicKV::RangeRemove(Slice start_key, Slice end_key, bool page_wise) {
 
     while (true) {
       x_iter->SeekToFirstGreaterEqual(start_key);
+      if (column_leaf_found) {
+        JUMPMU_RETURN ColumnStoreReadOnly("RangeRemove", start_key);
+      }
       if (did_purge_full_page) {
         did_purge_full_page = false;
         continue;
