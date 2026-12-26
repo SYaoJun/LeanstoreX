@@ -14,15 +14,38 @@ to keep all data in memory.
 
 ## Getting started
 
-[vcpkg][13] is used to manage third-party libraries, please install it before
-building the project. It's highly recommended to develop the project inside a
-docker container, which can be built from this [Dockerfile][5]:
+[vcpkg][13] is used to manage third-party libraries. Install it and set
+`VCPKG_ROOT` to its install directory before building, since CMake presets use
+`$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake`. A C++23 compiler and CMake
+≥ 3.25 are also required.
+
+### Linux (Docker recommended)
+
+It's highly recommended to develop the project inside a docker container, which
+can be built from this [Dockerfile][5]:
 
 ```sh
 cmake --preset debug_coro
 cmake --build build/debug_coro -j `nproc`
 ctest --test-dir build/debug_coro -j 4
 ```
+
+### macOS (Apple Silicon / Intel)
+
+Install Xcode Command Line Tools (`xcode-select --install`), CMake ≥ 3.25 and
+vcpkg, then export `VCPKG_ROOT`, e.g.
+`export VCPKG_ROOT=/path/to/vcpkg`. vcpkg automatically uses the `arm64-osx`
+(Apple Silicon) or `x64-osx` (Intel) triplet.
+
+```sh
+cmake --preset debug_coro
+cmake --build build/debug_coro -j $(sysctl -n hw.ncpu)
+ctest --test-dir build/debug_coro -j 4
+```
+
+For a release build, replace `debug_coro` with `release_coro` above. On both
+platforms, `cmake --build build/debug_coro --parallel` works without specifying
+a job count.
 
 ## Integration Guide
 
@@ -33,7 +56,7 @@ LeanStore is built as a **static library** by default and requires **C++23**. Th
 1. **Build and install LeanStore**:
    ```bash
    cmake --preset release_coro
-   cmake --build build/release_coro -j $(nproc)
+   cmake --build build/release_coro --parallel
    cmake --install build/release_coro --prefix ./dist
    ```
 
@@ -50,7 +73,10 @@ LeanStore is built as a **static library** by default and requires **C++23**. Th
    target_link_libraries(my_target PRIVATE leanstore::leanstore)
    ```
 
-3. **Configure with vcpkg** (if using the same environment):
+3. **Configure with vcpkg** (if using the same environment; replace `x64-linux`
+   with `arm64-osx` or `x64-osx` on macOS, and with
+   `/path/to/leanstore/build/release_coro/vcpkg_installed/<triplet>` when vcpkg
+   runs in manifest mode, as with the CMake presets):
    ```bash
    cmake -B build -DCMAKE_PREFIX_PATH="/path/to/leanstore/dist;/path/to/vcpkg/installed/x64-linux"
    ```
