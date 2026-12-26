@@ -2,9 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
   pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 permissions:
   pull-requests: write
@@ -133,6 +132,7 @@ jobs:
           path: ycsb_b_coro_transactionkv.out
 
   display-bench-results:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     needs: [ycsb_b_coro_basickv, ycsb_b_coro_transactionkv]
     name: "Display Bench Results"
