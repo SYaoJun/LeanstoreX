@@ -19,6 +19,9 @@ jobs:
     - name: Check out repository
       uses: actions/checkout@v4
 
+    - name: Fetch vcpkg baseline
+      run: bash ".github/scripts/setup-vcpkg-baseline.sh"
+
     - name: Config
       run: cmake --preset debug_coro
 
@@ -42,6 +45,8 @@ jobs:
     steps:
     - name: Check out repository
       uses: actions/checkout@v4
+    - name: Fetch vcpkg baseline
+      run: bash ".github/scripts/setup-vcpkg-baseline.sh"
     - name: Config, build, install
       run: |
         cmake --preset release_coro
@@ -167,6 +172,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Fetch vcpkg baseline
+        run: bash ".github/scripts/setup-vcpkg-baseline.sh"
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
@@ -193,6 +200,9 @@ jobs:
     - name: Check out repository
       uses: actions/checkout@v4
 
+    - name: Fetch vcpkg baseline
+      run: bash ".github/scripts/setup-vcpkg-baseline.sh"
+
     - name: Config project
       run: |
         cmake --preset debug_coro
@@ -213,6 +223,9 @@ jobs:
     steps:
     - name: Check out repository
       uses: actions/checkout@v4
+
+    - name: Fetch vcpkg baseline
+      run: bash ".github/scripts/setup-vcpkg-baseline.sh"
 
     - name: Config project
       run: |

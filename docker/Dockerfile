@@ -42,8 +42,10 @@ RUN ./opt/vcpkg/bootstrap-vcpkg.sh
 # Pre-warm dependencies declared in vcpkg.json (manifest mode) into the binary
 # cache. During CMake configure the vcpkg toolchain resolves indirect deps from
 # the manifest and restores them from this cache.
-COPY vcpkg.json vcpkg-configuration.json /tmp/leanstore-manifest/
-RUN cd /tmp/leanstore-manifest \
+COPY vcpkg.json /tmp/leanstore-manifest/
+RUN BASELINE=$(python3 -c 'import json; print(json.load(open("/tmp/leanstore-manifest/vcpkg.json")).get("builtin-baseline", ""))') \
+ && if [ -n "$BASELINE" ]; then git -C /opt/vcpkg fetch --depth 1 origin "$BASELINE"; fi \
+ && cd /tmp/leanstore-manifest \
  && vcpkg install \
  && rm -rf /tmp/leanstore-manifest
 
