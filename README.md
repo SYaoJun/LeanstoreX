@@ -112,7 +112,9 @@ LeanStore is under the [MIT License][7].
 
 ## Acknowledgments
 
-Thanks for the LeanStore authors and the [leanstore/leanstore][8] project.
+This project is derived from [zz-jason/leanstore][14], which is based on the
+original [leanstore/leanstore][8]. Thanks to the LeanStore authors and both
+upstream projects for their work.
 
 [3]: https://codecov.io/github/zz-jason/leanstore/graph/badge.svg?token=MBS1H361JJ
 [4]: https://codecov.io/github/zz-jason/leanstore
@@ -125,3 +127,4 @@ Thanks for the LeanStore authors and the [leanstore/leanstore][8] project.
 [11]: https://img.shields.io/badge/Join-Slack-blue.svg?logo=slack
 [12]: https://join.slack.com/t/leanstoreworkspace/shared_invite/zt-2o69igywh-yTheoWxjYnD5j3bAFN34Qg
 [13]: https://github.com/microsoft/vcpkg
+[14]: https://github.com/zz-jason/leanstore
