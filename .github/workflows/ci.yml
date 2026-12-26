@@ -34,18 +34,6 @@ jobs:
     - name: UT with coverage
       run: ctest --test-dir build/debug_coro --output-on-failure -j 2
 
-    - name: Generate coverage file
-      run: gcovr -v -r . --xml-pretty --xml=coverage.xml --exclude 'build/*' --exclude 'tests/*' --exclude 'tools/*' --verbose
-
-    - name: Upload coverage reports to Codecov
-      uses: codecov/codecov-action@v4
-      with:
-        fail_ci_if_error: true
-        files: coverage.xml
-        verbose: true
-      env:
-        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
-
   build-release-coro-mode:
     runs-on: ubuntu-latest
     container:
