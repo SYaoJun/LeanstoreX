@@ -7,6 +7,7 @@
 #include "leanstore/btree/b_tree_generic.hpp"
 #include "leanstore/btree/basic_kv.hpp"
 #include "leanstore/buffer/buffer_manager.hpp"
+#include "leanstore/c/portable.h"
 #include "leanstore/c/types.h"
 #include "leanstore/checkpoint/checkpoint_processor.hpp"
 #include "leanstore/config/store_paths.hpp"
@@ -34,7 +35,9 @@
 #include <utility>
 #include <vector>
 
+#if !defined(__APPLE__)
 #include <linux/fs.h>
+#endif
 #include <resolv.h>
 #include <stdio.h>
 #include <sys/ioctl.h>
@@ -131,7 +134,7 @@ void LeanStore::InitDbFiles() {
   // Create a new instance on the specified DB file
   if (store_option_->create_from_scratch_) {
     Log::Info("Create new page and wal files");
-    int flags = O_TRUNC | O_CREAT | O_RDWR | O_DIRECT;
+    int flags = O_TRUNC | O_CREAT | O_RDWR | LEAN_O_DIRECT;
     auto db_file_path = StorePaths::PagesFilePath(store_option_->store_dir_);
     page_fd_ = open(db_file_path.c_str(), flags, 0666);
     if (page_fd_ == -1) {
@@ -144,7 +147,7 @@ void LeanStore::InitDbFiles() {
 
   // Recover pages and WAL from existing files
   Log::Info("Reopen existing page and wal files");
-  int flags = O_RDWR | O_DIRECT;
+  int flags = O_RDWR | LEAN_O_DIRECT;
   auto db_file_path = StorePaths::PagesFilePath(store_option_->store_dir_);
   page_fd_ = open(db_file_path.c_str(), flags, 0666);
   if (page_fd_ == -1) {

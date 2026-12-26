@@ -10,11 +10,143 @@
 #include <cstring>
 #include <ctime>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
+#if defined(__APPLE__)
+#include <unistd.h>
+#else
 #include <libaio.h>
+#endif
 
 namespace leanstore {
+
+#if defined(__APPLE__)
+
+void CoroIo::ExecuteAppleReq(const AppleIoReq& req) {
+  ssize_t res = 0;
+  const char* op_name = "pread";
+  if (req.op_ == AppleIoReq::Op::kRead) {
+    do {
+      res = ::pread(req.fd_, req.buf_, req.count_, static_cast<off_t>(req.offset_));
+    } while (res < 0 && errno == EINTR);
+  } else if (req.op_ == AppleIoReq::Op::kWrite) {
+    op_name = "pwrite";
+    do {
+      res = ::pwrite(req.fd_, req.buf_, req.count_, static_cast<off_t>(req.offset_));
+    } while (res < 0 && errno == EINTR);
+  } else {
+    op_name = "fsync";
+    res = ::fsync(req.fd_);
+  }
+  if (res < 0) {
+    Log::Fatal("Failed to execute {} request, error={}", op_name, strerror(errno));
+  }
+}
+
+void CoroIo::AppleWorkerMain() {
+  while (true) {
+    AppleIoReq req;
+    {
+      std::unique_lock<std::mutex> lock(apple_mu_);
+      apple_cv_.wait(lock, [this]() { return apple_stop_ || !apple_pending_.empty(); });
+      if (apple_pending_.empty()) {
+        if (apple_stop_) {
+          return;
+        }
+        continue;
+      }
+      req = apple_pending_.front();
+      apple_pending_.pop_front();
+    }
+
+    ExecuteAppleReq(req);
+
+    {
+      std::lock_guard<std::mutex> lock(apple_mu_);
+      apple_completed_.push_back(req.coro_);
+    }
+  }
+}
+
+void CoroIo::Read(int32_t fd, void* buf, size_t count, uint64_t offset) {
+  Coroutine* self = CoroExecutor::CurrentCoro();
+  assert(self != nullptr && "CoroIo::Read() should be called from a coroutine");
+  assert((reinterpret_cast<uint64_t>(buf) & (512 - 1)) == 0 &&
+         "Buffer must be aligned to 512 bytes for O_DIRECT");
+  assert((count & (512 - 1)) == 0 && "Count must be a multiple of 512 bytes for O_DIRECT");
+  assert((offset & (512 - 1)) == 0 && "Offset must be a multiple of 512 bytes for O_DIRECT");
+
+  {
+    std::lock_guard<std::mutex> lock(apple_mu_);
+    apple_pending_.push_back(AppleIoReq{AppleIoReq::Op::kRead, fd, buf, count, offset, self});
+  }
+  apple_cv_.notify_one();
+  num_reqs_++;
+
+  // yield the coroutine, execution will resume when the IO is complete
+  self->IncWaitingIoReqs();
+  self->Yield(CoroState::kWaitingIo);
+}
+
+void CoroIo::Write(int32_t fd, const void* buf, size_t count, uint64_t offset) {
+  Coroutine* self = CoroExecutor::CurrentCoro();
+  assert(self != nullptr && "CoroIo::Write() should be called from a coroutine");
+  assert((reinterpret_cast<uint64_t>(buf) & (512 - 1)) == 0 &&
+         "Buffer must be aligned to 512 bytes for O_DIRECT");
+  assert((count & (512 - 1)) == 0 && "Count must be a multiple of 512 bytes for O_DIRECT");
+  assert((offset & (512 - 1)) == 0 && "Offset must be a multiple of 512 bytes for O_DIRECT");
+
+  {
+    std::lock_guard<std::mutex> lock(apple_mu_);
+    apple_pending_.push_back(
+        AppleIoReq{AppleIoReq::Op::kWrite, fd, const_cast<void*>(buf), count, offset, self});
+  }
+  apple_cv_.notify_one();
+  num_reqs_++;
+
+  // yield the coroutine, execution will resume when the IO is complete
+  self->IncWaitingIoReqs();
+  self->Yield(CoroState::kWaitingIo);
+}
+
+void CoroIo::Fsync(int32_t fd) {
+  Coroutine* self = CoroExecutor::CurrentCoro();
+  assert(self != nullptr && "CoroIo::Fsync() should be called from a coroutine");
+
+  {
+    std::lock_guard<std::mutex> lock(apple_mu_);
+    apple_pending_.push_back(AppleIoReq{AppleIoReq::Op::kFsync, fd, nullptr, 0, 0, self});
+  }
+  apple_cv_.notify_one();
+  num_reqs_++;
+
+  // yield the coroutine, execution will resume when the fsync is complete
+  self->IncWaitingIoReqs();
+  self->Yield(CoroState::kWaitingIo);
+}
+
+void CoroIo::Poll() {
+  assert(CoroExecutor::CurrentCoro() != nullptr &&
+         "CoroIo::Poll() should be called from a coroutine");
+
+  if (num_reqs_ == 0) {
+    return;
+  }
+
+  std::vector<void*> completed;
+  {
+    std::lock_guard<std::mutex> lock(apple_mu_);
+    completed.swap(apple_completed_);
+  }
+
+  for (void* coro : completed) {
+    static_cast<Coroutine*>(coro)->DecWaitingIoReqs();
+  }
+  num_reqs_ -= completed.size();
+}
+
+#else
 
 void CoroIo::Read(int32_t fd, void* buf, size_t count, uint64_t offset) {
   Coroutine* self = CoroExecutor::CurrentCoro();
@@ -125,6 +257,8 @@ void CoroIo::Poll() {
   // reduce the number of pending requests
   num_reqs_ -= completed_reqs;
 }
+
+#endif
 
 void CoroRead(int32_t fd, void* buf, size_t count, uint64_t offset) {
   CoroExecutor::CurrentCoroIo()->Read(fd, buf, count, offset);

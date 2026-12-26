@@ -99,6 +99,7 @@ target_compile_options(lean_project_options INTERFACE
   $<BUILD_INTERFACE:-Wextra>
   $<BUILD_INTERFACE:-Werror>
   $<$<CXX_COMPILER_ID:Clang>:$<BUILD_INTERFACE:-Wno-vla-cxx-extension -Wno-unknown-warning-option>>
+  $<$<CXX_COMPILER_ID:AppleClang>:$<BUILD_INTERFACE:-Wno-error=deprecated-declarations>>
   $<$<CXX_COMPILER_ID:GNU>:$<BUILD_INTERFACE:-Wno-error=clobbered>>
 )
 

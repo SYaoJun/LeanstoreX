@@ -30,6 +30,48 @@ OpCode ColumnStoreReadOnly(const char* operation, Slice key) {
   return OpCode::kOther;
 }
 
+enum class ColumnLeafScanStatus : uint8_t {
+  kContinue,
+  kStop,
+  kError,
+};
+
+ColumnLeafScanStatus ScanColumnBlockRefAsc(LeanStore* store, Slice val, Slice start_key,
+                                           column_store::ColumnBlockScanState& scan_state,
+                                           const ScanCallback& callback, bool* emitted) {
+  column_store::ColumnBlockRef ref{};
+  if (val.size() != sizeof(ref)) {
+    Log::Error("Column leaf entry size mismatch: expected {}, got {}", sizeof(ref), val.size());
+    return ColumnLeafScanStatus::kError;
+  }
+  std::memcpy(&ref, val.data(), sizeof(ref));
+  auto scan_res = column_store::ScanColumnBlockAsc(store, ref, start_key, &scan_state, callback);
+  if (!scan_res) {
+    Log::Error("ScanColumnBlockAsc failed: {}", scan_res.error().ToString());
+    return ColumnLeafScanStatus::kError;
+  }
+  *emitted = *emitted || scan_res.value().emitted_;
+  return scan_res.value().stop_ ? ColumnLeafScanStatus::kStop : ColumnLeafScanStatus::kContinue;
+}
+
+ColumnLeafScanStatus ScanColumnBlockRefDesc(LeanStore* store, Slice val, Slice start_key,
+                                            column_store::ColumnBlockScanState& scan_state,
+                                            const ScanCallback& callback, bool* emitted) {
+  column_store::ColumnBlockRef ref{};
+  if (val.size() != sizeof(ref)) {
+    Log::Error("Column leaf entry size mismatch: expected {}, got {}", sizeof(ref), val.size());
+    return ColumnLeafScanStatus::kError;
+  }
+  std::memcpy(&ref, val.data(), sizeof(ref));
+  auto scan_res = column_store::ScanColumnBlockDesc(store, ref, start_key, &scan_state, callback);
+  if (!scan_res) {
+    Log::Error("ScanColumnBlockDesc failed: {}", scan_res.error().ToString());
+    return ColumnLeafScanStatus::kError;
+  }
+  *emitted = *emitted || scan_res.value().emitted_;
+  return scan_res.value().stop_ ? ColumnLeafScanStatus::kStop : ColumnLeafScanStatus::kContinue;
+}
+
 } // namespace
 
 Result<BasicKV*> BasicKV::Create(leanstore::LeanStore* store, const std::string& tree_name,
@@ -104,6 +146,12 @@ bool BasicKV::IsRangeEmpty(Slice start_key, Slice end_key) {
       GuardedBufferFrame<BTreeNode> guarded_leaf;
       FindLeafCanJump(start_key, guarded_leaf);
 
+      if (column_store::IsColumnLeaf(*guarded_leaf.bf_)) {
+        // Conservatively report non-empty; column leaves may contain rows in the range.
+        guarded_leaf.JumpIfModifiedByOthers();
+        JUMPMU_RETURN false;
+      }
+
       Slice upper_fence = guarded_leaf->GetUpperFence();
       LEAN_DCHECK(start_key >= guarded_leaf->GetLowerFence());
 
@@ -135,26 +183,38 @@ OpCode BasicKV::ScanAsc(Slice start_key, ScanCallback callback) {
     if (iter->SeekToFirstGreaterEqual(start_key); !iter->Valid()) {
       JUMPMU_RETURN OpCode::kNotFound;
     }
-    if (column_store::IsColumnLeaf(*iter->guarded_leaf_.bf_)) {
-      // Scan the column blocks in order and re-encode rows for callbacks.
-      JUMPMU_RETURN column_store::ScanColumnLeafAsc(store_, iter.get(), start_key, callback);
-    }
 
+    column_store::ColumnBlockScanState scan_state{
+        .need_start_row_ = start_key.size() > 0,
+    };
+    bool emitted = false;
     for (; iter->Valid(); iter->Next()) {
+      if (column_store::IsColumnLeaf(*iter->guarded_leaf_.bf_)) {
+        auto status =
+            ScanColumnBlockRefAsc(store_, iter->Val(), start_key, scan_state, callback, &emitted);
+        if (status == ColumnLeafScanStatus::kError) {
+          JUMPMU_RETURN OpCode::kOther;
+        }
+        if (status == ColumnLeafScanStatus::kStop) {
+          JUMPMU_RETURN OpCode::kOK;
+        }
+        continue;
+      }
+
       iter->AssembleKey();
       auto key = iter->Key();
       auto value = iter->Val();
+      emitted = true;
       if (!callback(key, value)) {
         break;
       }
     }
 
-    JUMPMU_RETURN OpCode::kOK;
+    JUMPMU_RETURN emitted ? OpCode::kOK : OpCode::kNotFound;
   }
   JUMPMU_CATCH() {
+    return OpCode::kOther;
   }
-  UNREACHABLE();
-  return OpCode::kOther;
 }
 
 OpCode BasicKV::ScanDesc(Slice scan_key, ScanCallback callback) {
@@ -163,26 +223,38 @@ OpCode BasicKV::ScanDesc(Slice scan_key, ScanCallback callback) {
     if (iter->SeekToLastLessEqual(scan_key); !iter->Valid()) {
       JUMPMU_RETURN OpCode::kNotFound;
     }
-    if (column_store::IsColumnLeaf(*iter->guarded_leaf_.bf_)) {
-      // Desc scan starts from the last row in the candidate block.
-      JUMPMU_RETURN column_store::ScanColumnLeafDesc(store_, iter.get(), scan_key, callback);
-    }
 
+    column_store::ColumnBlockScanState scan_state{
+        .need_start_row_ = scan_key.size() > 0,
+    };
+    bool emitted = false;
     for (; iter->Valid(); iter->Prev()) {
+      if (column_store::IsColumnLeaf(*iter->guarded_leaf_.bf_)) {
+        auto status =
+            ScanColumnBlockRefDesc(store_, iter->Val(), scan_key, scan_state, callback, &emitted);
+        if (status == ColumnLeafScanStatus::kError) {
+          JUMPMU_RETURN OpCode::kOther;
+        }
+        if (status == ColumnLeafScanStatus::kStop) {
+          JUMPMU_RETURN OpCode::kOK;
+        }
+        continue;
+      }
+
       iter->AssembleKey();
       auto key = iter->Key();
       auto value = iter->Val();
+      emitted = true;
       if (!callback(key, value)) {
         break;
       }
     }
 
-    JUMPMU_RETURN OpCode::kOK;
+    JUMPMU_RETURN emitted ? OpCode::kOK : OpCode::kNotFound;
   }
   JUMPMU_CATCH() {
+    return OpCode::kOther;
   }
-  UNREACHABLE();
-  return OpCode::kOther;
 }
 
 OpCode BasicKV::Insert(Slice key, Slice val) {
@@ -212,78 +284,33 @@ OpCode BasicKV::Insert(Slice key, Slice val) {
     }
   }
   JUMPMU_CATCH() {
+    return OpCode::kOther;
   }
   return OpCode::kOK;
 }
 
 OpCode BasicKV::PrefixLookup(Slice prefix_key, PrefixLookupCallback callback) {
-  JUMPMU_TRY() {
-    auto iter = NewBTreeIter();
-    if (iter->SeekToFirstGreaterEqual(prefix_key); !iter->Valid()) {
-      JUMPMU_RETURN OpCode::kNotFound;
+  bool found_prefix_key = false;
+  const uint64_t prefix_size = prefix_key.size();
+  OpCode ret = ScanAsc(prefix_key, [&](Slice key, Slice value) {
+    if ((key.size() < prefix_size) || (bcmp(key.data(), prefix_key.data(), prefix_size) != 0)) {
+      return false;
     }
-    bool found_prefix_key = false;
-    uint16_t prefix_size = prefix_key.size();
-    for (; iter->Valid(); iter->Next()) {
-      iter->AssembleKey();
-      auto key = iter->Key();
-      auto value = iter->Val();
-      if ((key.size() < prefix_size) || (bcmp(key.data(), prefix_key.data(), prefix_size) != 0)) {
-        break;
-      }
-      callback(key, value);
-      found_prefix_key = true;
-    }
-    if (!found_prefix_key) {
-      JUMPMU_RETURN OpCode::kNotFound;
-    }
-    JUMPMU_RETURN OpCode::kOK;
+    callback(key, value);
+    found_prefix_key = true;
+    return true;
+  });
+  if (ret != OpCode::kOK) {
+    return ret;
   }
-  JUMPMU_CATCH() {
-  }
-  UNREACHABLE();
-  return OpCode::kOther;
+  return found_prefix_key ? OpCode::kOK : OpCode::kNotFound;
 }
 
 OpCode BasicKV::PrefixLookupForPrev(Slice key, PrefixLookupCallback callback) {
-  while (true) {
-    JUMPMU_TRY() {
-      GuardedBufferFrame<BTreeNode> guarded_leaf;
-      FindLeafCanJump(key, guarded_leaf);
-
-      bool is_equal = false;
-      int16_t cur = guarded_leaf->LowerBound<false>(key, &is_equal);
-      if (is_equal == true) {
-        callback(key, guarded_leaf->Value(cur));
-        guarded_leaf.JumpIfModifiedByOthers();
-        JUMPMU_RETURN OpCode::kOK;
-      }
-
-      if (cur > 0) {
-        cur -= 1;
-        auto full_key_size = guarded_leaf->GetFullKeyLen(cur);
-        auto full_key_buf = utils::JumpScopedArray<uint8_t>(full_key_size);
-        guarded_leaf->CopyFullKey(cur, full_key_buf->get());
-        guarded_leaf.JumpIfModifiedByOthers();
-
-        callback(Slice(full_key_buf->get(), full_key_size), guarded_leaf->Value(cur));
-        guarded_leaf.JumpIfModifiedByOthers();
-
-        JUMPMU_RETURN OpCode::kOK;
-      }
-
-      OpCode ret = ScanDesc(key, [&](Slice scanned_key, Slice scanned_val) {
-        callback(scanned_key, scanned_val);
-        return false;
-      });
-      JUMPMU_RETURN ret;
-    }
-    JUMPMU_CATCH() {
-    }
-  }
-
-  UNREACHABLE();
-  return OpCode::kOther;
+  return ScanDesc(key, [&](Slice scanned_key, Slice scanned_val) {
+    callback(scanned_key, scanned_val);
+    return false;
+  });
 }
 
 OpCode BasicKV::UpdatePartial(Slice key, MutValCallback update_call_back, UpdateDesc& update_desc) {
@@ -450,7 +477,31 @@ OpCode BasicKV::RangeRemove(Slice start_key, Slice end_key, bool page_wise) {
 }
 
 uint64_t BasicKV::CountEntries() {
-  return BTreeGeneric::CountEntries();
+  while (true) {
+    JUMPMU_TRY() {
+      uint64_t count = 0;
+      auto iter = NewBTreeIter();
+      iter->SeekToFirst();
+      for (; iter->Valid(); iter->Next()) {
+        if (column_store::IsColumnLeaf(*iter->guarded_leaf_.bf_)) {
+          column_store::ColumnBlockRef ref{};
+          auto val = iter->Val();
+          if (val.size() != sizeof(ref)) {
+            Log::Error("Column leaf entry size mismatch: expected {}, got {}", sizeof(ref),
+                       val.size());
+            JUMPMU_RETURN 0;
+          }
+          std::memcpy(&ref, val.data(), sizeof(ref));
+          count += ref.row_count_;
+        } else {
+          count += 1;
+        }
+      }
+      JUMPMU_RETURN count;
+    }
+    JUMPMU_CATCH() {
+    }
+  }
 }
 
 } // namespace leanstore

@@ -4,6 +4,7 @@
 #include "leanstore/base/slice.hpp"
 #include "leanstore/btree/b_tree_generic.hpp"
 #include "leanstore/btree/b_tree_node.hpp"
+#include "leanstore/btree/column_store/column_store.hpp"
 #include "leanstore/btree/iterator.hpp"
 #include "leanstore/buffer/guarded_buffer_frame.hpp"
 #include "leanstore/coro/mvcc_manager.hpp"
@@ -153,6 +154,20 @@ public:
     bool is_equal = false;
     slot_id_ = guarded_leaf_->LowerBound<false>(key, &is_equal);
     if (is_equal == true) {
+      return;
+    }
+
+    if (column_store::IsColumnLeaf(*guarded_leaf_.bf_)) {
+      // Column leaf slot keys are block max keys. The candidate block is the
+      // first block whose max key is >= key, or the last block when key is
+      // greater than every block max key in this leaf.
+      if (guarded_leaf_->num_slots_ == 0) {
+        Prev();
+        return;
+      }
+      if (slot_id_ == guarded_leaf_->num_slots_) {
+        slot_id_ = guarded_leaf_->num_slots_ - 1;
+      }
       return;
     }
 

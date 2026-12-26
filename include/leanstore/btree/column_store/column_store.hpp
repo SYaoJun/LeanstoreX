@@ -133,6 +133,8 @@ public:
   Result<EncodedRow> EncodeRow(uint32_t row_idx) const;
   Result<void> EncodeRow(uint32_t row_idx, Datum* datums, bool* nulls, uint32_t column_capacity,
                          EncodedRow* out_row) const;
+  // Encodes only the primary-key bytes in row-store layout.
+  Result<std::string> EncodeKey(uint32_t row_idx) const;
 
   uint32_t RowCount() const {
     return header_.row_count_;

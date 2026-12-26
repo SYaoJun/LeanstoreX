@@ -20,6 +20,19 @@ extern "C" {
 #define PACKED
 #endif
 
+/// Portable direct-I/O open flag. Linux uses O_DIRECT; macOS has no O_DIRECT
+/// and falls back to buffered I/O while keeping the same 512-byte alignment.
+#if defined(__linux__)
+#include <fcntl.h>
+#include <unistd.h>
+#define LEAN_O_DIRECT O_DIRECT
+#define LEAN_FDATASYNC(fd) fdatasync(fd)
+#else
+#include <unistd.h>
+#define LEAN_O_DIRECT 0
+#define LEAN_FDATASYNC(fd) fsync(fd)
+#endif
+
 /// Portable alignment attribute definition.
 ///
 /// Alignment is used to ensure that a type is aligned in memory according to

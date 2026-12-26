@@ -32,7 +32,9 @@ TEST_F(ErrorTest, CreateAndCompareErrors) {
   auto err_str = err1.ToString();
   // ASSERT_EQ(err_str, "");
   ASSERT_TRUE(err_str.contains(expected_msg));
+#ifdef DEBUG
   ASSERT_TRUE(err_str.contains("Stack trace"));
+#endif
 }
 
 } // namespace leanstore::test

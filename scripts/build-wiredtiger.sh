@@ -81,8 +81,15 @@ if [ "$CLONE_ONLY" -eq 1 ]; then
     exit 0
 fi
 
-# Build directory
-BUILD_DIR="${SOURCE_DIR}/build-${BUILD_TYPE,,}"
+# Build directory (bash 3.2 compatible on macOS)
+BUILD_TYPE_LOWER=$(printf '%s' "$BUILD_TYPE" | tr '[:upper:]' '[:lower:]')
+BUILD_DIR="${SOURCE_DIR}/build-${BUILD_TYPE_LOWER}"
+
+# WiredTiger's strict (-Werror) flags are tuned for GCC/Linux and fail on AppleClang.
+WT_STRICT_FLAG="-DENABLE_STRICT=ON"
+if [ "$(uname -s)" = "Darwin" ]; then
+    WT_STRICT_FLAG="-DENABLE_STRICT=OFF"
+fi
 mkdir -p "$BUILD_DIR"
 
 echo "Configuring WiredTiger ${WT_VERSION} (${BUILD_TYPE})..."
@@ -99,7 +106,8 @@ cmake -S "$SOURCE_DIR" -B "$BUILD_DIR" \
     -DENABLE_EXAMPLES=OFF \
     -DENABLE_ZLIB=ON \
     "-DCMAKE_C_FLAGS=${WT_C_FLAGS}" \
-    "-DCMAKE_CXX_FLAGS=${WT_CXX_FLAGS}"
+    "-DCMAKE_CXX_FLAGS=${WT_CXX_FLAGS}" \
+    "${WT_STRICT_FLAG}"
 
 echo "Building WiredTiger with ${JOBS} parallel jobs..."
 cmake --build "$BUILD_DIR" --parallel "$JOBS"

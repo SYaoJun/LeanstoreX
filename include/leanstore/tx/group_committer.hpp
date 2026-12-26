@@ -6,7 +6,9 @@
 
 #include <string>
 
+#if !defined(__APPLE__)
 #include <libaio.h>
+#endif
 #include <pthread.h>
 #include <sys/stat.h>
 #include <unistd.h>

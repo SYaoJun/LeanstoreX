@@ -4,8 +4,6 @@
 
 #include <cassert>
 
-#include <linux/futex.h>
-#include <sys/syscall.h>
 #include <sys/time.h>
 #include <unistd.h>
 
