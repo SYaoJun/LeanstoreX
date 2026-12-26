@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  contents: read
   pull-requests: write
 
 jobs:
@@ -16,7 +17,7 @@ jobs:
     name: UT-coverage
     steps:
     - name: Check out repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Config
       run: cmake --preset debug_coro
@@ -40,7 +41,7 @@ jobs:
     name: "[CORO] Build Release"
     steps:
     - name: Check out repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
     - name: Config, build, install
       run: |
         cmake --preset release_coro
@@ -165,7 +166,7 @@ jobs:
     name: "[CORO] Example C"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Download artifact
         uses: actions/download-artifact@v4
         with:
@@ -190,7 +191,7 @@ jobs:
     name: "Clang-Tidy"
     steps:
     - name: Check out repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Config project
       run: |
@@ -211,7 +212,7 @@ jobs:
     name: "[CORO] Clang-Tidy"
     steps:
     - name: Check out repository
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Config project
       run: |
