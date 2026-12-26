@@ -27,8 +27,8 @@ RUN git clone --depth 1 https://github.com/Microsoft/vcpkg.git /opt/vcpkg \
  && echo 'export VCPKG_FORCE_SYSTEM_BINARIES=1' >> /opt/env.sh \
  && echo 'export VCPKG_DEFAULT_BINARY_CACHE=/opt/vcpkg_cache' > /opt/env.sh
 
-COPY docker/vcpkg-triplets/x64-linux.cmake /opt/vcpkg/triplets/x64-linux.cmake
-COPY docker/vcpkg-triplets/arm64-linux.cmake /opt/vcpkg/triplets/arm64-linux.cmake
+COPY docker/vcpkg-triplets/ /tmp/leanstore-triplets/
+RUN cp /tmp/leanstore-triplets/*.cmake /opt/vcpkg/triplets/
 
 ENV VCPKG_ROOT="/opt/vcpkg"
 ENV PATH="$VCPKG_ROOT:$PATH"
@@ -44,7 +44,12 @@ RUN ./opt/vcpkg/bootstrap-vcpkg.sh
 # the manifest and restores them from this cache.
 COPY vcpkg.json /tmp/leanstore-manifest/
 RUN BASELINE=$(python3 -c 'import json; print(json.load(open("/tmp/leanstore-manifest/vcpkg.json")).get("builtin-baseline", ""))') \
- && if [ -n "$BASELINE" ]; then git -C /opt/vcpkg fetch --depth 1 origin "$BASELINE"; fi \
+ && if [ -n "$BASELINE" ]; then \
+      git -C /opt/vcpkg fetch --depth 1 origin "$BASELINE" \
+      && git -C /opt/vcpkg checkout -f FETCH_HEAD \
+      && cp /tmp/leanstore-triplets/*.cmake /opt/vcpkg/triplets/ \
+      && ./opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics; \
+    fi \
  && cd /tmp/leanstore-manifest \
  && vcpkg install \
  && rm -rf /tmp/leanstore-manifest
