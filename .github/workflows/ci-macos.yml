@@ -1,7 +1,7 @@
 name: macOS CI
 
 on:
-  pull_request:
+  push:
   workflow_dispatch:
 
 permissions:
@@ -30,9 +30,8 @@ jobs:
       - name: Set up vcpkg at pinned baseline
         run: |
           BASELINE=$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')
-          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
-          git -C "$RUNNER_TEMP/vcpkg" fetch --depth 1 origin "$BASELINE"
-          git -C "$RUNNER_TEMP/vcpkg" checkout -f FETCH_HEAD
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -f "$BASELINE"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
