@@ -177,7 +177,9 @@ jobs:
         run: |
           cd examples/c
           cmake -B build -S . \
-            -DCMAKE_PREFIX_PATH="../../dist/release_coro;/opt/vcpkg/installed/x64-linux"
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_MANIFEST_DIR="$GITHUB_WORKSPACE" \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/dist/release_coro"
           cmake --build build -j `nproc`
           ./build/kv_basic_example
 

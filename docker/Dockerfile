@@ -36,10 +36,16 @@ ENV VCPKG_FORCE_SYSTEM_BINARIES=1
 ENV VCPKG_DEFAULT_BINARY_CACHE=/opt/vcpkg_cache
 
 
-# install vcpkg packages
-RUN ./opt/vcpkg/bootstrap-vcpkg.sh \
- && vcpkg install benchmark tanakh-cmdline spdlog gtest rapidjson gperftools \
-          cpp-httplib crc32c libunwind cpptrace boost-context rocksdb
+# bootstrap vcpkg
+RUN ./opt/vcpkg/bootstrap-vcpkg.sh
+
+# Pre-warm dependencies declared in vcpkg.json (manifest mode) into the binary
+# cache. During CMake configure the vcpkg toolchain resolves indirect deps from
+# the manifest and restores them from this cache.
+COPY vcpkg.json vcpkg-configuration.json /tmp/leanstore-manifest/
+RUN cd /tmp/leanstore-manifest \
+ && vcpkg install \
+ && rm -rf /tmp/leanstore-manifest
 
 
 # install gcov
