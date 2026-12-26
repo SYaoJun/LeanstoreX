@@ -29,6 +29,7 @@ jobs:
 
       - name: Set up vcpkg at pinned baseline
         run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
           BASELINE=$(python3 -c 'import json; print(json.load(open("vcpkg.json"))["builtin-baseline"])')
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           git -C "$RUNNER_TEMP/vcpkg" checkout -f "$BASELINE"
