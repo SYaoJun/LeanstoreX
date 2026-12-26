@@ -10,8 +10,6 @@
 #include <functional>
 #include <vector>
 
-#include <libaio.h>
-
 namespace leanstore {
 
 // Forward declarations

@@ -4,10 +4,16 @@
     "spdlog",
     "gtest",
     "rapidjson",
-    "gperftools",
+    {
+      "name": "gperftools",
+      "platform": "linux"
+    },
     "cpp-httplib",
     "crc32c",
-    "libunwind",
+    {
+      "name": "libunwind",
+      "platform": "linux"
+    },
     "cpptrace",
     "boost-context",
     "tanakh-cmdline",

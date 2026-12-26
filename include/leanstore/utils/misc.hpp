@@ -24,6 +24,11 @@ inline uint32_t GetBitsNeeded(uint64_t input) {
 }
 
 inline void PinThisThread(const uint64_t worker_id) {
+#if defined(__APPLE__)
+  // macOS does not expose pthread_setaffinity_np; the OS scheduler handles
+  // thread-to-core placement.
+  (void)worker_id;
+#else
   cpu_set_t cpuset;
   CPU_ZERO(&cpuset);
   CPU_SET(worker_id, &cpuset);
@@ -31,6 +36,7 @@ inline void PinThisThread(const uint64_t worker_id) {
   if (pthread_setaffinity_np(current_thread, sizeof(cpu_set_t), &cpuset) != 0) {
     Log::Warn("Could not pin a thread, maybe because of over subscription?");
   }
+#endif
 }
 
 inline uint64_t AlignDown(uint64_t x, uint64_t alignment) {

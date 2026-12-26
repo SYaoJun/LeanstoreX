@@ -165,7 +165,7 @@ public:
   }
 
 private:
-  static constexpr auto kFlags = O_DIRECT | O_RDWR | O_CREAT | O_TRUNC;
+  static constexpr auto kFlags = LEAN_O_DIRECT | O_RDWR | O_CREAT | O_TRUNC;
   static constexpr auto kFileMode = 0666;
   static constexpr auto kAligment = 4096u;
 

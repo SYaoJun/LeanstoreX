@@ -1,6 +1,7 @@
 #pragma once
 
 #include "leanstore/base/error.hpp"
+#include "leanstore/c/portable.h"
 #include "leanstore/base/likely.hpp"
 #include "leanstore/base/result.hpp"
 #include "leanstore/base/slice.hpp"
@@ -65,7 +66,7 @@ inline Result<FileWriter> FileWriter::New(std::string_view file_path) {
 
 inline Result<void> FileWriter::Close() {
   if (fd_ >= 0) {
-    if (fdatasync(fd_) < 0) {
+    if (LEAN_FDATASYNC(fd_) < 0) {
       return Error::FileSync("Failed to sync file", errno, strerror(errno));
     }
     if (close(fd_) < 0) {

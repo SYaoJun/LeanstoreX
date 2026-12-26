@@ -8,7 +8,6 @@
 #include <cassert>
 #include <cstdint>
 
-#include <emmintrin.h>
 #include <sys/types.h>
 
 namespace leanstore {

@@ -84,7 +84,11 @@ protected:
     LEAN_DEFER(Log::Info("{} thread stopped", thread_name_));
 
     // setup thread name
+#if defined(__APPLE__)
+    pthread_setname_np(thread_name_.c_str());
+#else
     pthread_setname_np(pthread_self(), thread_name_.c_str());
+#endif
 
     // pin the thread to a specific CPU
     if (running_cpu_ != -1) {

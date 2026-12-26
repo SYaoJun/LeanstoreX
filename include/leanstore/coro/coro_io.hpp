@@ -12,7 +12,14 @@
 #include <vector>
 
 #include <fcntl.h>
+#if defined(__APPLE__)
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+#else
 #include <libaio.h>
+#endif
 
 namespace leanstore {
 
@@ -24,17 +31,25 @@ class CoroIo {
 public:
   explicit CoroIo(uint64_t max_batch_size)
       : max_reqs_(max_batch_size),
-        num_reqs_(0),
-        io_events_(max_batch_size) {
+        num_reqs_(0)
+#if !defined(__APPLE__)
+        ,
+        io_events_(max_batch_size)
+#endif
+  {
     ScopedTimer timer([this](double elapsed_ms) {
       Log::Info("CoroIo created, max_reqs={}, elapsed={}ms", max_reqs_, elapsed_ms);
     });
 
+#if defined(__APPLE__)
+    apple_worker_ = std::thread([this]() { AppleWorkerMain(); });
+#else
     std::memset(&aio_ctx_, 0, sizeof(aio_ctx_));
     auto ret = io_setup(max_reqs_, &aio_ctx_);
     if (ret < 0) {
       Log::Fatal("io_setup failed, error={}", ret);
     }
+#endif
   }
 
   ~CoroIo() {
@@ -43,10 +58,21 @@ public:
       Log::Info("CoroIo destroyed, elapsed={}ms", elapsed_ms);
     });
 
+#if defined(__APPLE__)
+    {
+      std::lock_guard<std::mutex> lock(apple_mu_);
+      apple_stop_ = true;
+    }
+    apple_cv_.notify_all();
+    if (apple_worker_.joinable()) {
+      apple_worker_.join();
+    }
+#else
     auto ret = io_destroy(aio_ctx_);
     if (ret < 0) {
       Log::Fatal("io_destroy failed, error={}", ret);
     }
+#endif
   }
 
   /// Read data from a file descriptor asynchronously.
@@ -77,8 +103,29 @@ public:
 private:
   size_t max_reqs_;
   size_t num_reqs_;
+#if defined(__APPLE__)
+  struct AppleIoReq {
+    enum class Op { kRead, kWrite, kFsync } op_;
+    int32_t fd_;
+    void* buf_;
+    size_t count_;
+    uint64_t offset_;
+    void* coro_;
+  };
+
+  void AppleWorkerMain();
+  void ExecuteAppleReq(const AppleIoReq& req);
+
+  std::mutex apple_mu_;
+  std::condition_variable apple_cv_;
+  std::thread apple_worker_;
+  std::deque<AppleIoReq> apple_pending_;
+  std::vector<void*> apple_completed_;
+  bool apple_stop_ = false;
+#else
   io_context_t aio_ctx_;
   std::vector<io_event> io_events_;
+#endif
 };
 
 } // namespace leanstore

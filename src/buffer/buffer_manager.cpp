@@ -50,8 +50,10 @@ BufferManager::BufferManager(LeanStore* store) : store_(store) {
   }
 
   buffer_pool_ = reinterpret_cast<uint8_t*>(underlying_buf);
+#if defined(__linux__)
   madvise(buffer_pool_, total_mem_size, MADV_HUGEPAGE);
   madvise(buffer_pool_, total_mem_size, MADV_DONTFORK);
+#endif
 
   // Initialize partitions_
   num_partitions_ = store_->store_option_->num_partitions_;

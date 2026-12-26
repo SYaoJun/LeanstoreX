@@ -1,3 +1,4 @@
+#include "leanstore/c/portable.h"
 #include "leanstore/coro/coro_executor.hpp"
 #include "leanstore/coro/coro_mutex.hpp"
 #include "leanstore/coro/coro_scheduler.hpp"
@@ -137,7 +138,7 @@ TEST_F(CoroTest, Io) {
       strerror(errno));
 
   auto filepath = std::format("{}/{}", filedir, utils::RandomGenerator::RandAlphString(8));
-  auto flag = O_TRUNC | O_CREAT | O_RDWR | O_DIRECT;
+  auto flag = O_TRUNC | O_CREAT | O_RDWR | LEAN_O_DIRECT;
   int fd = open(filepath.c_str(), flag, 0666);
   EXPECT_NE(fd, -1);
 

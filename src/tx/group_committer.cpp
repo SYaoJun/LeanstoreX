@@ -1,6 +1,7 @@
 #include "leanstore/tx/group_committer.hpp"
 
 #include "leanstore/base/log.hpp"
+#include "leanstore/c/portable.h"
 #include "leanstore/coro/lean_mutex.hpp"
 #include "leanstore/coro/mvcc_manager.hpp"
 #include "leanstore/tx/tx_manager.hpp"
@@ -106,7 +107,7 @@ void GroupCommitter::FlushWalRecords() {
 
   /// sync the metadata in the end.
   if (store_->store_option_->enable_wal_fsync_) {
-    auto failed = fdatasync(wal_fd_);
+    auto failed = LEAN_FDATASYNC(wal_fd_);
     if (failed) {
       Log::Error("fdatasync failed, errno={}, error={}", errno, strerror(errno));
     }

@@ -5,14 +5,18 @@
 #include "leanstore/buffer/page_evictor.hpp"
 #include "leanstore/buffer/partition.hpp"
 #include "leanstore/buffer/swip.hpp"
+#include "leanstore/c/portable.h"
 #include "leanstore/c/types.h"
 #include "leanstore/exceptions.hpp"
 #include "leanstore/utils/random_generator.hpp"
 
 #include <expected>
 
-#include <libaio.h>
 #include <sys/mman.h>
+
+#if !defined(__APPLE__)
+#include <libaio.h>
+#endif
 
 namespace leanstore {
 
@@ -122,7 +126,7 @@ public:
 
   /// Sync all the data written to disk, harden all the writes on page_fd_
   void SyncAllPageWrites() {
-    fdatasync(store_->page_fd_);
+    LEAN_FDATASYNC(store_->page_fd_);
   }
 
   void InitFreeBfLists();

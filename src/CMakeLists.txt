@@ -120,31 +120,35 @@ add_library(leanstore::leanstore ALIAS leanstore)
 
 find_package(Threads REQUIRED)
 
-# libaio is a public dependency (headers include <libaio.h>)
-find_package(PkgConfig QUIET)
-if(PKG_CONFIG_FOUND)
-  pkg_check_modules(LIBAIO QUIET IMPORTED_TARGET libaio)
-endif()
-
-if(TARGET LIBAIO::LIBAIO)
-  # Use pkg-config imported target, but create an alias with consistent naming
-  if(NOT TARGET libaio::libaio)
-    add_library(libaio::libaio ALIAS LIBAIO::LIBAIO)
+# libaio is a Linux-only public dependency (headers include <libaio.h>).
+# macOS uses a pthread-backed coroutine I/O worker and buffered file I/O instead.
+set(LIBAIO_TARGET "")
+if(NOT APPLE)
+  find_package(PkgConfig QUIET)
+  if(PKG_CONFIG_FOUND)
+    pkg_check_modules(LIBAIO QUIET IMPORTED_TARGET libaio)
   endif()
-  set(LIBAIO_TARGET libaio::libaio)
-else()
-  # Fall back to find_library
-  find_library(LIBAIO_LIBRARY aio)
-  find_path(LIBAIO_INCLUDE_DIR libaio.h)
-  if(LIBAIO_LIBRARY AND LIBAIO_INCLUDE_DIR)
-    add_library(libaio::libaio INTERFACE IMPORTED)
-    set_target_properties(libaio::libaio PROPERTIES
-      INTERFACE_LINK_LIBRARIES "${LIBAIO_LIBRARY}"
-      INTERFACE_INCLUDE_DIRECTORIES "${LIBAIO_INCLUDE_DIR}"
-    )
+
+  if(TARGET LIBAIO::LIBAIO)
+    # Use pkg-config imported target, but create an alias with consistent naming
+    if(NOT TARGET libaio::libaio)
+      add_library(libaio::libaio ALIAS LIBAIO::LIBAIO)
+    endif()
     set(LIBAIO_TARGET libaio::libaio)
   else()
-    message(FATAL_ERROR "libaio not found. Required for leanstore.")
+    # Fall back to find_library
+    find_library(LIBAIO_LIBRARY aio)
+    find_path(LIBAIO_INCLUDE_DIR libaio.h)
+    if(LIBAIO_LIBRARY AND LIBAIO_INCLUDE_DIR)
+      add_library(libaio::libaio INTERFACE IMPORTED)
+      set_target_properties(libaio::libaio PROPERTIES
+        INTERFACE_LINK_LIBRARIES "${LIBAIO_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LIBAIO_INCLUDE_DIR}"
+      )
+      set(LIBAIO_TARGET libaio::libaio)
+    else()
+      message(FATAL_ERROR "libaio not found. Required for leanstore.")
+    endif()
   endif()
 endif()
 

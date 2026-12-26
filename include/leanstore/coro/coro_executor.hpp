@@ -130,7 +130,11 @@ private:
       thread_id_ = thread_count.fetch_add(1, std::memory_order_relaxed);
     }
     std::string thread_name = std::format(kCoroExecNamePattern, thread_id_);
+#if defined(__APPLE__)
+    pthread_setname_np(thread_name.c_str());
+#else
     pthread_setname_np(pthread_self(), thread_name.c_str());
+#endif
     s_tls_current_coro_exec = this;
     JumpContext::SetCurrent(&def_jump_context_);
     CoroEnv::SetCurStore(store_);

@@ -57,7 +57,11 @@ void YcsbExecutor::HandleCmdLoad() {
   auto client_func = [&](uint64_t cid, uint64_t rid_begin, uint64_t rid_end) {
     ConsoleInfo("YCSB loader thread started: " + std::to_string(cid));
     std::string thread_name = std::format("ycsb_loader_{}", cid);
+#if defined(__APPLE__)
+    pthread_setname_np(thread_name.c_str());
+#else
     pthread_setname_np(pthread_self(), thread_name.c_str());
+#endif
 
     auto session = db_->NewSession();
     auto kv_space_res = session.GetKvSpace(kKvSpaceName);
@@ -120,7 +124,11 @@ void YcsbExecutor::HandleCmdRun() {
   auto client_func = [&](uint64_t cid) {
     ConsoleInfo("YCSB runner thread started: " + std::to_string(cid));
     std::string thread_name = std::format("ycsb_runner_{}", cid);
+#if defined(__APPLE__)
+    pthread_setname_np(thread_name.c_str());
+#else
     pthread_setname_np(pthread_self(), thread_name.c_str());
+#endif
 
     auto session = db_->NewSession();
     auto kv_space_res = session.GetKvSpace(kKvSpaceName);
@@ -196,7 +204,11 @@ void YcsbExecutor::HandleCmdRun() {
 
 void YcsbExecutor::ReportBenchStats(std::atomic<bool>& keep_running) {
   std::string thread_name = std::format("ycsb_reporter");
+#if defined(__APPLE__)
+  pthread_setname_np(thread_name.c_str());
+#else
   pthread_setname_np(pthread_self(), thread_name.c_str());
+#endif
 
   auto report_period = options_.GetReportPeriodSec();
   auto elapsed_sec = 0U;
