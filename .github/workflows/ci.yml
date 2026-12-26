@@ -212,27 +212,3 @@ jobs:
           "${{ github.repository }}" \
           "${{ secrets.GITHUB_TOKEN }}" \
           "build/debug_coro"
-
-  clang-tidy-coro:
-    runs-on: ubuntu-latest
-    container:
-      image: zzjason/leanstore-dev:latest
-    name: "[CORO] Clang-Tidy"
-    steps:
-    - name: Check out repository
-      uses: actions/checkout@v4
-
-    - name: Fetch vcpkg baseline
-      run: bash ".github/scripts/setup-vcpkg-baseline.sh"
-
-    - name: Config project
-      run: |
-        cmake --preset debug_coro
-
-    - name: Clang-Tidy on changed files
-      run: |
-        bash ".github/scripts/run-clang-tidy-pr.sh" \
-          "${{ github.event.pull_request.number }}" \
-          "${{ github.repository }}" \
-          "${{ secrets.GITHUB_TOKEN }}" \
-          "build/debug_coro"
