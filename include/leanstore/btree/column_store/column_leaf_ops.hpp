@@ -20,8 +20,6 @@ namespace leanstore::column_store {
 
 struct ColumnBlockScanState {
   bool need_start_row_ = false;
-  bool key_decoded_ = false;
-  std::vector<Datum> key_datums_;
 };
 
 struct ColumnBlockScanResult {

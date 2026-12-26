@@ -371,4 +371,103 @@ TEST_F(ColumnStoreApiTest, RemoveFromColumnStoreDoesNotDeleteBlockRef) {
   session->close(session);
 }
 
+TEST_F(ColumnStoreApiTest, ScanCursorOnColumnStore) {
+  const char* table_name = "column_store_scan_cursor";
+  lean_table_column_def columns[2] = {
+      {.name = {.data = "k", .size = 1},
+       .type = LEAN_COLUMN_TYPE_BINARY,
+       .nullable = false,
+       .fixed_length = 0},
+      {.name = {.data = "v", .size = 1},
+       .type = LEAN_COLUMN_TYPE_BINARY,
+       .nullable = false,
+       .fixed_length = 0},
+  };
+  uint32_t pk_columns[1] = {0};
+  lean_table_def table_def = {.name = {.data = table_name, .size = strlen(table_name)},
+                              .columns = columns,
+                              .num_columns = 2,
+                              .pk_cols = pk_columns,
+                              .pk_cols_count = 1,
+                              .primary_index_type = lean_btree_type::LEAN_BTREE_TYPE_ATOMIC,
+                              .primary_index_config = {
+                                  .enable_wal_ = false,
+                                  .use_bulk_insert_ = false,
+                              }};
+
+  auto* session = store_->connect(store_);
+  ASSERT_NE(session, nullptr);
+  ASSERT_EQ(session->create_table(session, &table_def), lean_status::LEAN_STATUS_OK);
+  auto* table = session->get_table(session, table_name);
+  ASSERT_NE(table, nullptr);
+
+  const size_t key_size = 64;
+  const size_t value_size = 256;
+  const size_t row_count = 32;
+  for (size_t i = 0; i < row_count; ++i) {
+    InsertBinaryRow(table, MakeKey(key_size, i), MakeValue(value_size, i));
+  }
+
+  lean_column_store_options options{
+      .max_rows_per_block = 4, .max_block_bytes = 0, .target_height = 0};
+  lean_column_store_stats stats{};
+  ASSERT_EQ(table->build_column_store(table, &options, &stats), lean_status::LEAN_STATUS_OK);
+  EXPECT_EQ(stats.row_count, row_count);
+
+  auto* cursor = table->open_cursor(table);
+  ASSERT_NE(cursor, nullptr);
+  auto read_current = [&](std::string& key, std::string& value) {
+    lean_datum cols[2] = {};
+    bool nulls[2] = {false, false};
+    lean_row row{.columns = cols, .nulls = nulls, .num_columns = 2};
+    cursor->current_row(cursor, &row);
+    key.assign(cols[0].str.size == 0 ? "" : cols[0].str.data, cols[0].str.size);
+    value.assign(cols[1].str.size == 0 ? "" : cols[1].str.data, cols[1].str.size);
+  };
+
+  std::string seek_key = MakeKey(key_size, 5);
+  lean_datum key_cols[2];
+  bool key_nulls[2] = {false, true};
+  key_cols[0].str = lean_str_view{.data = seek_key.data(), .size = seek_key.size()};
+  key_cols[1].str = lean_str_view{.data = nullptr, .size = 0};
+  lean_row key_row{.columns = key_cols, .nulls = key_nulls, .num_columns = 2};
+
+  ASSERT_TRUE(cursor->seek_to_first_ge(cursor, &key_row));
+  for (size_t i = 5; i < row_count; ++i) {
+    std::string key;
+    std::string value;
+    read_current(key, value);
+    EXPECT_EQ(key, MakeKey(key_size, i));
+    EXPECT_EQ(value, MakeValue(value_size, i));
+    bool has_next = cursor->next(cursor);
+    EXPECT_EQ(has_next, i + 1 < row_count);
+  }
+  cursor->close(cursor);
+
+  cursor = table->open_cursor(table);
+  ASSERT_NE(cursor, nullptr);
+  std::string seek_last_key = MakeKey(key_size, 18);
+  key_cols[0].str = lean_str_view{.data = seek_last_key.data(), .size = seek_last_key.size()};
+  key_row = lean_row{.columns = key_cols, .nulls = key_nulls, .num_columns = 2};
+  ASSERT_TRUE(cursor->seek_to_last_le(cursor, &key_row));
+  for (size_t i = 18;; --i) {
+    std::string key;
+    std::string value;
+    read_current(key, value);
+    EXPECT_EQ(key, MakeKey(key_size, i));
+    EXPECT_EQ(value, MakeValue(value_size, i));
+    bool has_prev = cursor->prev(cursor);
+    if (i == 0) {
+      EXPECT_FALSE(has_prev);
+      break;
+    }
+    EXPECT_TRUE(has_prev);
+  }
+  cursor->close(cursor);
+
+  table->close(table);
+  ASSERT_EQ(session->drop_table(session, table_name), lean_status::LEAN_STATUS_OK);
+  session->close(session);
+}
+
 } // namespace leanstore::test

@@ -324,6 +324,21 @@ Result<EncodedRow> ColumnBlockReader::EncodeRow(uint32_t row_idx) const {
   return encoded;
 }
 
+Result<std::string> ColumnBlockReader::EncodeKey(uint32_t row_idx) const {
+  const uint32_t column_count = static_cast<uint32_t>(layout_.Columns().size());
+  std::vector<Datum> datums(column_count);
+  auto nulls = std::make_unique<bool[]>(column_count);
+  if (auto res = DecodeRow(row_idx, datums.data(), nulls.get(), column_count); !res) {
+    return std::move(res.error());
+  }
+  lean_row row{.columns = datums.data(), .nulls = nulls.get(), .num_columns = column_count};
+  std::string out_key;
+  if (auto res = EncodeKeyWithLayout(layout_, &row, out_key); !res) {
+    return std::move(res.error());
+  }
+  return out_key;
+}
+
 Result<void> ColumnBlockReader::EncodeRow(uint32_t row_idx, Datum* datums, bool* nulls,
                                           uint32_t column_capacity, EncodedRow* out_row) const {
   if (out_row == nullptr) {
