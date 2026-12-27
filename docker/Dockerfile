@@ -9,7 +9,7 @@ RUN apt update \
         libaio-dev python3-pip cppcheck \
         ca-certificates curl zip unzip tar pkg-config \
         libssl-dev bison libtirpc-dev bash \
-        autoconf libtool golang graphviz sysstat jq htop vim \
+        autoconf autoconf-archive automake libtool golang graphviz sysstat jq htop vim \
  && rm -rf /var/lib/apt/lists/*
 
 

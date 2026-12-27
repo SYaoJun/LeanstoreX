@@ -5,6 +5,13 @@
 # and restore the custom Linux triplets baked into the image.
 set -euo pipefail
 
+# libunwind built from the pinned vcpkg baseline needs autoconf-archive, which
+# is missing from the prebuilt CI Docker image.
+if command -v apt-get >/dev/null 2>&1; then
+  apt-get update -qq
+  apt-get install -y -qq autoconf autoconf-archive automake libtool
+fi
+
 BASELINE=$(python3 -c 'import json; print(json.load(open("vcpkg.json")).get("builtin-baseline", ""))')
 if [ -z "$BASELINE" ]; then
   exit 0
