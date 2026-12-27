@@ -9,7 +9,7 @@ RUN apt update \
         libaio-dev python3-pip cppcheck \
         ca-certificates curl zip unzip tar pkg-config \
         libssl-dev bison libtirpc-dev bash \
-        autoconf libtool golang graphviz sysstat jq htop vim \
+        autoconf autoconf-archive automake libtool golang graphviz sysstat jq htop vim \
  && rm -rf /var/lib/apt/lists/*
 
 
@@ -45,8 +45,8 @@ RUN ./opt/vcpkg/bootstrap-vcpkg.sh
 COPY vcpkg.json /tmp/leanstore-manifest/
 RUN BASELINE=$(python3 -c 'import json; print(json.load(open("/tmp/leanstore-manifest/vcpkg.json")).get("builtin-baseline", ""))') \
  && if [ -n "$BASELINE" ]; then \
-      git -C /opt/vcpkg fetch --depth 1 origin "$BASELINE" \
-      && git -C /opt/vcpkg checkout -f FETCH_HEAD \
+      git -C /opt/vcpkg fetch --unshallow origin \
+      && git -C /opt/vcpkg checkout -f "$BASELINE" \
       && cp /tmp/leanstore-triplets/*.cmake /opt/vcpkg/triplets/ \
       && ./opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics; \
     fi \

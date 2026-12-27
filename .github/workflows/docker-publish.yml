@@ -1,6 +1,12 @@
 name: Image Publish
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'docker/**'
+      - 'scripts/build-wiredtiger.sh'
   workflow_dispatch:
 
 jobs:

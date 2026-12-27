@@ -1,10 +1,10 @@
 #pragma once
 
 #include "leanstore/base/error.hpp"
-#include "leanstore/c/portable.h"
 #include "leanstore/base/likely.hpp"
 #include "leanstore/base/result.hpp"
 #include "leanstore/base/slice.hpp"
+#include "leanstore/c/portable.h"
 
 #include <cassert>
 
