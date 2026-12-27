@@ -184,7 +184,7 @@ public:
     int ret = io_submit(aio_ctx_, num_reqs_, &iocb_ptrs_[0]);
     if (ret < 0) {
       auto api_name =
-          std::format("io_submit({}, {}, {})", (void*)&aio_ctx_, num_reqs_, &iocb_ptrs_[0]);
+          std::format("io_submit({}, {}, {})", (void*)&aio_ctx_, num_reqs_, (void*)&iocb_ptrs_[0]);
       return Error::Aio(api_name, -ret, strerror(-ret));
     }
 
