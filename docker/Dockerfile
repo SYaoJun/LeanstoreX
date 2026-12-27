@@ -45,8 +45,8 @@ RUN ./opt/vcpkg/bootstrap-vcpkg.sh
 COPY vcpkg.json /tmp/leanstore-manifest/
 RUN BASELINE=$(python3 -c 'import json; print(json.load(open("/tmp/leanstore-manifest/vcpkg.json")).get("builtin-baseline", ""))') \
  && if [ -n "$BASELINE" ]; then \
-      git -C /opt/vcpkg fetch --depth 1 origin "$BASELINE" \
-      && git -C /opt/vcpkg checkout -f FETCH_HEAD \
+      git -C /opt/vcpkg fetch --unshallow origin \
+      && git -C /opt/vcpkg checkout -f "$BASELINE" \
       && cp /tmp/leanstore-triplets/*.cmake /opt/vcpkg/triplets/ \
       && ./opt/vcpkg/bootstrap-vcpkg.sh -disableMetrics; \
     fi \
