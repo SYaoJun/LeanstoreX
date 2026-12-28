@@ -15,7 +15,6 @@
 #include "leanstore/lean_store.hpp"
 #include "leanstore/sync/hybrid_mutex.hpp"
 #include "leanstore/sync/scoped_hybrid_guard.hpp"
-#include "leanstore/tx/group_committer.hpp"
 #include "leanstore/tx/recovery.hpp"
 #include "leanstore/utils/managed_thread.hpp"
 #include "leanstore/utils/scoped_timer.hpp"
