@@ -1,7 +1,6 @@
 #include "leanstore/lean_btree.hpp"
 
 #include "common/tx_guard.hpp"
-#include "leanstore/btree/b_tree_generic.hpp"
 #include "leanstore/kv_interface.hpp"
 #include "leanstore/lean_cursor.hpp"
 #include "leanstore/lean_session.hpp"
